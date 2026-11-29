@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TIMBERFALL — Build it. Break it. Bill the city.</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #1c2333;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  #stage { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+  #wrap { position: relative; width: min(100vw, 177.78vh); aspect-ratio: 16 / 9; }
+  #game { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  .hidden { display: none !important; }
+
+  /* Toolbar (left) */
+  #toolbar { position: absolute; left: 10px; top: 50%; transform: translateY(-50%);
+    display: flex; flex-direction: column; gap: 6px; z-index: 5; }
+  .tool { display: flex; align-items: center; gap: 7px; padding: 7px 10px; border: 2px solid #2b3242;
+    border-radius: 9px; background: rgba(24, 29, 42, 0.88); color: #e8e4d8; cursor: pointer;
+    font-size: 13px; font-weight: 600; text-align: left; }
+  .tool:hover { border-color: #ffd166; }
+  .tool.active { background: #ffd166; color: #1c2333; border-color: #ffd166; }
+  .tool .k { font-size: 10px; background: rgba(255,255,255,0.16); border-radius: 4px; padding: 1px 5px; }
+  .tool.active .k { background: rgba(0,0,0,0.18); }
+  .tool.action { background: #e4572e; border-color: #e4572e; color: #fff; }
+  .tool-sep { height: 8px; }
+
+  /* HUD (top) */
+  #hud { position: absolute; top: 0; left: 0; right: 0; z-index: 5; display: flex; gap: 10px;
+    align-items: center; padding: 10px 14px; pointer-events: none; }
+  #hud .chip { background: rgba(24, 29, 42, 0.88); color: #e8e4d8; border-radius: 8px;
+    padding: 7px 12px; font-size: 14px; font-weight: 700; }
+  #hud .chip.money { color: #ffd166; }
+  #message { position: absolute; top: 54px; left: 50%; transform: translateX(-50%); z-index: 5;
+    background: rgba(24, 29, 42, 0.92); color: #ffb3a0; border-radius: 8px; padding: 8px 14px;
+    font-size: 14px; font-weight: 700; }
+
+  /* Banner (win/fail) */
+  #banner { position: absolute; left: 50%; top: 34%; transform: translate(-50%, -50%); z-index: 6;
+    text-align: center; background: rgba(24, 29, 42, 0.94); border: 3px solid #ffd166;
+    border-radius: 14px; padding: 22px 38px; color: #f4ead2; }
+  #banner-title { font-size: 30px; font-weight: 900; letter-spacing: 1px; }
+  #banner-sub { font-size: 15px; margin-top: 8px; color: #ffd166; }
+  #banner .row { margin-top: 14px; display: flex; gap: 10px; justify-content: center; }
+  #banner button { padding: 9px 16px; border-radius: 9px; border: none; cursor: pointer;
+    font-size: 14px; font-weight: 700; background: #ffd166; color: #1c2333; }
+  #banner button.ghost { background: transparent; color: #e8e4d8; border: 2px solid #e8e4d8; }
+
+  /* Title + picker overlays */
+  .overlay { position: absolute; inset: 0; z-index: 8; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; background: rgba(16, 20, 32, 0.72); color: #f4ead2; }
+  .overlay h1 { font-size: 58px; margin: 0; letter-spacing: 4px; color: #ffd166;
+    text-shadow: 0 4px 0 #a83a1c, 0 8px 24px rgba(0,0,0,0.6); }
+  .overlay .tag { font-size: 19px; margin: 10px 0 4px; font-weight: 600; }
+  .overlay .sub { font-size: 14px; color: #c9c4b4; margin-bottom: 22px; }
+  .overlay .big { padding: 14px 34px; font-size: 19px; font-weight: 800; border-radius: 12px;
+    border: none; cursor: pointer; background: #e4572e; color: #fff; }
+  .overlay .big:hover { background: #f06a3e; }
+  .overlay .keys { margin-top: 18px; font-size: 13px; color: #a9a48f; }
+  #contract-list { display: flex; flex-direction: column; gap: 9px; width: min(620px, 86%); }
+  .contract { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; text-align: left;
+    padding: 12px 16px; border-radius: 11px; border: 2px solid #3a4356; cursor: pointer;
+    background: rgba(24, 29, 42, 0.9); color: #f4ead2; }
+  .contract:hover { border-color: #ffd166; }
+  .contract b { font-size: 16px; }
+  .contract span { color: #ffd166; font-weight: 700; font-size: 14px; }
+  .contract i { grid-column: 1 / -1; font-size: 13px; color: #c9c4b4; font-style: normal; }
+  .contract.free { border-color: #5d8a3c; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>
+</head>
+<body>
+<div id="stage"><div id="wrap">
+  <canvas id="game" width="1280" height="720" aria-label="TIMBERFALL: build bridges, towers and carts, then test them with physics"></canvas>
+  <div id="hud" class="hidden">
+    <div class="chip" id="contract-name">Contract</div>
+    <div class="chip money" id="budget">Budget</div>
+    <div class="chip" id="state">BUILD</div>
+  </div>
+  <div id="message" class="hidden"></div>
+  <div id="toolbar" class="hidden"></div>
+  <div id="banner" class="hidden">
+    <div id="banner-title">★ CONTRACT COMPLETE ★</div>
+    <div id="banner-sub"></div>
+    <div class="row">
+      <button id="btn-again">↻ Rebuild it</button>
+      <button id="btn-menu" class="ghost">☰ Contracts</button>
+    </div>
+  </div>
+  <div id="title-screen" class="overlay">
+    <h1>TIMBERFALL</h1>
+    <div class="tag">Build it. Break it. Bill the city.</div>
+    <div class="sub">5 contracts · 3 materials · 12 tools · 1 wrecking ball — a physics sandbox where every beam can snap</div>
+    <button class="big" id="btn-play">▶ PLAY</button>
+    <div class="keys">Mouse: drag to build · 1–0 + B: tools · Space: test · Ctrl+Z: undo · Esc: menu</div>
+  </div>
+  <div id="picker" class="overlay hidden">
+    <h1 style="font-size:34px">PICK A CONTRACT</h1>
+    <div class="sub">Build within budget. Press TEST IT when your structure is ready.</div>
+    <div id="contract-list"></div>
+  </div>
+  <p id="status" role="status" aria-live="polite"></p>
+</div></div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
